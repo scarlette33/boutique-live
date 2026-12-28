@@ -49,7 +49,7 @@ def trouver_alertes(heures, kpis, cible_transformation):
         alertes.append({
             "titre": "La transformation chute",
             "constat": f"{ventes} vente(s) pour {entrees} entrées sur les 2 dernières heures.",
-            "conseil": "Installe la personne en cabine avec sa sélection et pendant qu'elle se change trouve lui 3 nouvelles options similaire.",
+            "conseil": "Restez patient, n'oubliez pas le small talk, proposez du café, tout en restant force de proposition",
         })
 
     if kpis["ventes"] >= VENTES_MINIMUM and kpis["indice_vente"] < SEUIL_INDICE_VENTE:
