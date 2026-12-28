@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boutique Live</title>
+<style>
+  :root { --encre:#16181d; --gris:#5d626d; --trait:#d9dce2; --fond:#f1f2f5; --alerte:#a3202c; --alerte-fond:#fbecec; --ok:#1f6545; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--fond); color:var(--encre); font:16px/1.45 system-ui,sans-serif; }
+  main { max-width:1180px; margin:auto; padding:32px 20px 56px; }
+  header { display:flex; flex-wrap:wrap; gap:20px 48px; align-items:end; justify-content:space-between; margin-bottom:28px; }
+  h1 { font-size:2rem; line-height:1.1; margin:0 0 4px; letter-spacing:-.02em; }
+  h2 { font-size:1.1rem; margin:0; }
+  p { margin:0; }
+  .doux { color:var(--gris); font-size:.9rem; }
+  label { display:block; font-weight:600; }
+  input { width:min(320px,80vw); accent-color:var(--encre); height:28px; }
+  #boutiques { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:18px; align-items:start; }
+  article { background:#fff; border:1px solid var(--trait); border-radius:10px; padding:20px; }
+  .ca { font-size:2.3rem; font-weight:650; letter-spacing:-.03em; margin-top:12px; }
+  dl { display:grid; grid-template-columns:1fr auto; gap:7px 12px; margin:16px 0; padding-top:14px; border-top:1px solid var(--trait); }
+  dt { color:var(--gris); } dd { margin:0; font-weight:600; text-align:right; }
+  .ca, dd, output { font-variant-numeric:tabular-nums; }
+  .barres { display:grid; grid-template-columns:repeat(8,1fr); gap:5px; height:84px; margin:8px 0 16px; }
+  .barres div { display:flex; flex-direction:column; justify-content:end; align-items:center; font-size:.75rem; color:var(--gris); }
+  .barres i { width:100%; min-height:2px; background:var(--encre); border-radius:2px 2px 0 0; }
+  .alerte { background:var(--alerte-fond); border-radius:7px; padding:12px 14px; margin-top:10px; font-size:.95rem; }
+  .alerte strong { color:var(--alerte); display:block; }
+  .alerte p + p { margin-top:5px; font-weight:600; }
+  .calme { color:var(--ok); font-weight:600; }
+  #erreur { color:var(--alerte); font-weight:600; margin-bottom:16px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Boutique Live</h1>
+      <p class="doux">Un samedi simulé. Enseigne et chiffres fictifs.</p>
+    </div>
+    <div>
+      <label for="heure">Chiffres à <output id="affichage">16 h</output></label>
+      <input id="heure" type="range" min="11" max="18" value="15">
+    </div>
+  </header>
+  <p id="erreur" role="alert" hidden></p>
+  <section id="boutiques" aria-live="polite"></section>
+</main>
+<script>
+const curseur = document.getElementById("heure");
+const zone = document.getElementById("boutiques");
+const erreur = document.getElementById("erreur");
+const euros = n => n === null ? "–" : n.toLocaleString("fr-FR", {style:"currency", currency:"EUR", maximumFractionDigits:0});
+const pourcent = n => n === null ? "–" : (n * 100).toLocaleString("fr-FR", {maximumFractionDigits:1}) + " %";
+const decimal = n => n === null ? "–" : n.toLocaleString("fr-FR", {minimumFractionDigits:1, maximumFractionDigits:1});
+
+function el(balise, texte, classe) {
+  const e = document.createElement(balise);
+  if (texte !== undefined) e.textContent = texte;
+  if (classe) e.className = classe;
+  return e;
+}
+
+function carte(b) {
+  const a = el("article"), k = b.kpis;
+  a.append(el("h2", b.nom), el("p", euros(k.ca), "ca"),
+           el("p", "sur un objectif de " + euros(b.objectif), "doux"));
+  const dl = el("dl");
+  [["Entrées", k.entrees], ["Transformation", pourcent(k.transformation)],
+   ["Panier moyen", euros(k.panier_moyen)], ["Indice de vente", decimal(k.indice_vente)],
+   ["CA par visiteur", k.ca_par_visiteur === null ? "–" : decimal(k.ca_par_visiteur) + " €"],
+   ["Avancement à cette heure", pourcent(k.avancement)]]
+    .forEach(([nom, valeur]) => dl.append(el("dt", nom), el("dd", valeur)));
+  a.append(dl, el("p", "Ventes par heure", "doux"));
+  const barres = el("div", undefined, "barres");
+  b.heures.forEach(h => {
+    const c = el("div"), barre = el("i");
+    barre.style.height = h.ventes * 8 + "px";
+    c.append(el("span", h.ventes), barre, el("span", h.heure + "h"));
+    barres.append(c);
+  });
+  a.append(barres);
+  if (!b.alertes.length) a.append(el("p", "Rien à signaler.", "calme"));
+  b.alertes.forEach(x => {
+    const d = el("div", undefined, "alerte");
+    d.append(el("strong", x.titre), el("p", x.constat), el("p", x.conseil));
+    a.append(d);
+  });
+  return a;
+}
+
+let demande = 0;
+async function charger() {
+  const numero = ++demande;
+  document.getElementById("affichage").textContent = (Number(curseur.value) + 1) + " h";
+  try {
+    const r = await fetch("/api/boutiques?heure=" + curseur.value);
+    if (!r.ok) throw new Error("le serveur a répondu " + r.status);
+    const donnees = await r.json();
+    if (numero !== demande) return;
+    zone.replaceChildren(...donnees.map(carte));
+    erreur.hidden = true;
+  } catch (e) {
+    if (numero !== demande) return;
+    erreur.textContent = "Chiffres indisponibles : " + e.message + ". Regarde le terminal du serveur.";
+    erreur.hidden = false;
+  }
+}
+curseur.addEventListener("input", charger);
+charger();
+</script>
+</body>
+</html>
